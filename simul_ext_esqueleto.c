@@ -1,88 +1,145 @@
-#include<stdio.h>
-#include<string.h>
-#include<ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdbool.h>
 #include "cabeceras.h"
 
+// Longitud del comando que puede
+// introducir el usuario por el prompt
 #define LONGITUD_COMANDO 100
 
-void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps);
-int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2);
-void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup);
-int BuscaFich(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
-              char *nombre);
-void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
-int Renombrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
-              char *nombreantiguo, char *nombrenuevo);
-int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
-             EXT_DATOS *memdatos, char *nombre)
-int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
-           EXT_BYTE_MAPS *ext_bytemaps, EXT_SIMPLE_SUPERBLOCK *ext_superblock,
-           char *nombre,  FILE *fich);
-int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
-           EXT_BYTE_MAPS *ext_bytemaps, EXT_SIMPLE_SUPERBLOCK *ext_superblock,
-           EXT_DATOS *memdatos, char *nombreorigen, char *nombredestino,  FILE *fich);
-void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich);
-void GrabarByteMaps(EXT_BYTE_MAPS *ext_bytemaps, FILE *fich);
-void GrabarSuperBloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
-void GrabarDatos(EXT_DATOS *memdatos, FILE *fich);
+// Prototipos de funciones
+INSTRUCCION interpretar_comando(char *strcomando);
+void mostrar_bytemaps(EXT_BYTE_MAPS *ext_bytemaps);
+void mostrar_superbloque(EXT_SIMPLE_SUPERBLOCK *psup);
+void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
+int buscar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombre);
+int renombrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombreantiguo, char *nombrenuevo);
+int mostrar_contenido_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *memdatos, char *nombre);
 
-int main()
-{
-	 char *comando[LONGITUD_COMANDO];
-	 char *orden[LONGITUD_COMANDO];
-	 char *argumento1[LONGITUD_COMANDO];
-	 char *argumento2[LONGITUD_COMANDO];
-	 
-	 int i,j;
-	 unsigned long int m;
-     EXT_SIMPLE_SUPERBLOCK ext_superblock;
-     EXT_BYTE_MAPS ext_bytemaps;
-     EXT_BLQ_INODOS ext_blq_inodos;
-     EXT_ENTRADA_DIR directorio[MAX_FICHEROS];
-     EXT_DATOS memdatos[MAX_BLOQUES_DATOS];
-     EXT_DATOS datosfich[MAX_BLOQUES_PARTICION];
-     int entradadir;
-     int grabardatos;
-     FILE *fent;
-     
-     // Lectura del fichero completo de una sola vez
-     ...
-     
-     fent = fopen("particion.bin","r+b");
-     fread(&datosfich, SIZE_BLOQUE, MAX_BLOQUES_PARTICION, fent);    
-     
-     
-     memcpy(&ext_superblock,(EXT_SIMPLE_SUPERBLOCK *)&datosfich[0], SIZE_BLOQUE);
-     memcpy(&directorio,(EXT_ENTRADA_DIR *)&datosfich[3], SIZE_BLOQUE);
-     memcpy(&ext_bytemaps,(EXT_BLQ_INODOS *)&datosfich[1], SIZE_BLOQUE);
-     memcpy(&ext_blq_inodos,(EXT_BLQ_INODOS *)&datosfich[2], SIZE_BLOQUE);
-     memcpy(&memdatos,(EXT_DATOS *)&datosfich[4],MAX_BLOQUES_DATOS*SIZE_BLOQUE);
-     
-     // Buce de tratamiento de comandos
-     for (;;){
-		 do {
-		 printf (">> ");
-		 fflush(stdin);
-		 fgets(comando, LONGITUD_COMANDO, stdin);
-		 } while (ComprobarComando(comando,orden,argumento1,argumento2) !=0);
-	     if (strcmp(orden,"dir")==0) {
-            Directorio(&directorio,&ext_blq_inodos);
-            continue;
-            }
-         ...
-         // Escritura de metadatos en comandos rename, remove, copy     
-         Grabarinodosydirectorio(&directorio,&ext_blq_inodos,fent);
-         GrabarByteMaps(&ext_bytemaps,fent);
-         GrabarSuperBloque(&ext_superblock,fent);
-         if (grabardatos)
-           GrabarDatos(&memdatos,fent);
-         grabardatos = 0;
-         //Si el comando es salir se habrán escrito todos los metadatos
-         //faltan los datos y cerrar
-         if (strcmp(orden,"salir")==0){
-            GrabarDatos(&memdatos,fent);
-            fclose(fent);
-            return 0;
-         }
-     }
+int borrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
+    EXT_SIMPLE_SUPERBLOCK *ext_superblock, char *nombre,  FILE *fich);
+
+int copiar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
+    EXT_SIMPLE_SUPERBLOCK *ext_superblock, EXT_DATOS *memdatos, char *nombreorigen,
+    char *nombredestino,  FILE *fich);
+
+void guardar_inodos_directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich);
+void guardar_superbloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
+void guardar_bytemaps(EXT_BYTE_MAPS *ext_bytemaps, FILE *fich);
+void guardar_datos(EXT_DATOS *memdatos, FILE *fich);
+
+int main(void) {
+  const char *nombre_fichero = "particion.bin"; // Nombre del fichero binario que vamos a interpretar
+  char comando[LONGITUD_COMANDO];               // Instrucción completa introducida por el usuario
+
+  INSTRUCCION instruccion;                      // Guardamos en ella la orden, el primer y el segundo arg.
+  EXT_SIMPLE_SUPERBLOCK ext_superblock;         // Toda la info del supeprbloque (Bloque 0)
+  EXT_BYTE_MAPS ext_bytemaps;                   // Los bytemaps de bloques e inodos
+  EXT_BLQ_INODOS ext_blq_inodos;                // Tabla de todos los Inodos (Bloque 2)
+  EXT_ENTRADA_DIR directorio[MAX_FICHEROS];     // Un array de entradas del directorio raíz
+  EXT_DATOS datosfich[MAX_BLOQUES_PARTICION];   // El fichero binario completo, todos los bloques
+  EXT_DATOS memdatos[MAX_BLOQUES_DATOS];        // Todos los bloque de datos del fichero
+
+  // Lectura del fichero completo de una sola vez
+  FILE *file = fopen(nombre_fichero,"r+b");
+
+  if (file == NULL) {
+    fprintf(stderr, "Error: No se ha podido abrir el fichero\n");
+    return EXIT_FAILURE;
+  }
+
+  // Leo el fichero binario completo y luego guardo en datosfich (Datos del fiherco)
+  if (fread(datosfich, SIZE_BLOQUE, MAX_BLOQUES_PARTICION, file) != MAX_BLOQUES_PARTICION) {
+    fprintf(stderr, "Error: No se ha leído la particion completa\n");
+    fclose(file);
+    return EXIT_FAILURE;
+  }
+
+  /* ESTRUCTURA DE BLOQUES DEL FICHERO 'particion.bin'
+   * - Bloque 0 -> Superbloque
+   * - Bloque 1 -> Bytemaps de bloques e inodos
+   * - Bloque 2 -> Tabla de inodos
+   * - Bloque 3 -> Entradas del directorio raíz
+   * - Bloque 4 - 99 -> Los bloques de datos
+  */
+
+  memcpy(&ext_superblock, &datosfich[BLOQUE_SUPERBLOQUE], sizeof(ext_superblock));
+  memcpy(&ext_bytemaps, &datosfich[BLOQUE_BYTEMAPS], sizeof(ext_bytemaps));
+  memcpy(&ext_blq_inodos, &datosfich[BLOQUE_INODOS], sizeof(ext_blq_inodos));
+  memcpy(directorio, &datosfich[BLOQUE_DIRECTORIO], sizeof(directorio));
+  memcpy(memdatos, &datosfich[PRIM_BLOQUE_DATOS], sizeof(memdatos));
+
+  // Buce de tratamiento de comandos
+
+  bool continuar = true;
+  int estado = EXIT_SUCCESS;
+
+  while (continuar) {
+
+    // Muestro el prompt
+    printf(">> ");
+    fflush(stdout);
+
+    // Leo la instrucción del usuario
+    // fgets devolverá NULL si hay un error o EOF antes de leer nada
+    if (fgets(comando, sizeof(comando), stdin) == NULL) {
+
+      if (ferror(stdin)) { // Compruebo si hay algún error en el flujo de entrada
+        fprintf(stderr, "Error leyendo el comando\n");
+        estado = EXIT_FAILURE;
+      }
+
+      break;
+    }
+
+    // Interpreto  y valido la instrucción
+    instruccion = interpretar_comando(comando);
+
+    switch (instruccion.orden) {
+      case INFO:
+        mostrar_superbloque(&ext_superblock);
+        break;
+
+      case BYTEMAPS:
+        mostrar_bytemaps(&ext_bytemaps);
+        break;
+
+      case DIR:
+        listar_ficheros(directorio, &ext_blq_inodos);
+        break;
+
+      case IMPRIMIR:
+        // TODO: Pendiente de implementar
+        break;
+
+      case RENAME:
+        // TODO: Pendiente de implementar
+        break;
+
+      case REMOVE:
+        // TODO: Pendiente de implementar
+        break;
+
+      case COPY:
+        // TODO: Pendiente de implementar
+        break;
+
+      case SALIR:
+        continuar = false;
+        break;
+
+      case INVALIDO:
+        fprintf(stderr, "Comando inválido\n");
+        break;
+    }
+  }
+
+  // Cierro el fichero
+  if (fclose(file) != 0) {
+    fprintf(stderr, "Error cerrando el fichero\n");
+    return EXIT_FAILURE;
+  }
+
+  return estado;
 }
