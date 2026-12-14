@@ -1,5 +1,5 @@
-#ifndef CABECERAS_H
-#define CABECERAS_H
+#ifndef MICROFS_H
+#define MICROFS_H
 
 #define SIZE_BLOQUE 512                 // Tamaño de cada bloque en bytes
 #define MAX_INODOS 24                   // Número total de inodos de la partición
@@ -77,4 +77,4 @@ typedef struct{
   unsigned char dato[SIZE_BLOQUE];
 } EXT_DATOS;
 
-#endif // CABECERAS_H
+#endif // MICROFS_H

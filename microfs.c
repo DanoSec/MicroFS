@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
-#include "cabeceras.h"
+#include "microfs.h"
 
 // Longitud del comando que puede
 // introducir el usuario por el prompt
@@ -30,7 +30,7 @@ void guardar_bytemaps(EXT_BYTE_MAPS *ext_bytemaps, FILE *fich);
 void guardar_datos(EXT_DATOS *memdatos, FILE *fich);
 
 int main(void) {
-  const char *nombre_fichero = "particion.bin"; // Nombre del fichero binario que vamos a interpretar
+  const char *nombre_fichero = "microfs.bin"; // Nombre del fichero binario que vamos a interpretar
   char comando[LONGITUD_COMANDO];               // Instrucción completa introducida por el usuario
 
   INSTRUCCION instruccion;                      // Guardamos en ella la orden, el primer y el segundo arg.
