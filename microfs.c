@@ -19,8 +19,8 @@ bool renombrar_fichero(EXT_ENTRADA_DIR *directorio, const char *nombreantiguo, c
 bool mostrar_contenido_fichero(const EXT_ENTRADA_DIR *directorio, const EXT_BLQ_INODOS *inodos,
                                const EXT_DATOS *memdatos, const char *nombre);
 
-int borrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
-                   EXT_SIMPLE_SUPERBLOCK *ext_superblock, char *nombre,  FILE *fich);
+bool borrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps, 
+                    EXT_SIMPLE_SUPERBLOCK *ext_superblock, const char *nombre);
 
 int copiar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
                    EXT_SIMPLE_SUPERBLOCK *ext_superblock, EXT_DATOS *memdatos, char *nombreorigen,
@@ -124,7 +124,9 @@ int main(void) {
         break;
 
       case REMOVE:
-        // TODO: Pendiente de implementar
+        if (!borrar_fichero(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, instruccion.argumento1)) {
+          fprintf(stderr, "Error al borrar el fichero\n");
+        }
         break;
 
       case COPY:
@@ -380,5 +382,45 @@ bool mostrar_contenido_fichero(const EXT_ENTRADA_DIR *directorio, const EXT_BLQ_
   free(contenido);
 
   // Si ha llegado hasta aquí es que ha salido todo bien
+  return true;
+}
+
+bool borrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps, 
+                    EXT_SIMPLE_SUPERBLOCK *ext_superblock, const char *nombre) {
+  // Compruebo que el fichero existe
+  int indice_dir = buscar_ficheros(directorio, nombre);
+
+  // Si al fichero no existe devuelvo false
+  if (indice_dir == -1) return false;
+
+  unsigned short int num_inodo = directorio[indice_dir].dir_inodo;
+
+  for (int i = 0; i < MAX_IDENTIFICADORES_BLOQUE; i++) {
+    unsigned short int num_bloque = inodos->blq_inodos[num_inodo].i_nbloque[i];
+
+    if (num_bloque != NULL_BLOQUE) {
+      // Marco el bloque como libre
+      ext_bytemaps->bmap_bloques[num_bloque] = 0;
+
+      // Incremento el contador de bloques libres
+      ext_superblock->s_free_blocks_count++;
+
+      // Elimino la referencia al bloque
+      inodos->blq_inodos[num_inodo].i_nbloque[i] = NULL_BLOQUE;
+    }
+  }
+
+  // Marco como libre su inodo
+  ext_bytemaps->bmap_inodos[num_inodo] = 0;
+
+  // Incremento el contador de inodos libres
+  ext_superblock->s_free_inodes_count++;
+
+  // Pongo el tamaño del fichero a 0 y vaciar el nombre
+  directorio[indice_dir].dir_nfich[0] = '\0';
+  inodos->blq_inodos[num_inodo].size_fichero = 0;
+
+  directorio[indice_dir].dir_inodo = NULL_INODO;
+
   return true;
 }
