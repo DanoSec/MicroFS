@@ -11,7 +11,7 @@
 // Prototipos de funciones
 INSTRUCCION interpretar_comando(char *strcomando);
 void mostrar_bytemaps(EXT_BYTE_MAPS *ext_bytemaps);
-void mostrar_superbloque(EXT_SIMPLE_SUPERBLOCK *psup);
+void mostrar_superbloque(const EXT_SIMPLE_SUPERBLOCK *psup);
 void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
 int buscar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombre);
 int renombrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombreantiguo, char *nombrenuevo);
@@ -220,4 +220,13 @@ INSTRUCCION interpretar_comando(char *strcomando) {
 
   // Devuelvo la estructura
   return instruccion;
+}
+
+void mostrar_superbloque(const EXT_SIMPLE_SUPERBLOCK *psup) {
+  printf("Bloque %u Bytes\n", psup->s_block_size);
+  printf("Inodos particion = %u\n", psup->s_inodes_count);
+  printf("Inodos libres = %u\n", psup->s_free_inodes_count);
+  printf("Bloques particion = %u\n", psup->s_blocks_count);
+  printf("Bloques libres = %u\n", psup->s_free_blocks_count);
+  printf("Primer bloque de datos = %u\n", psup->s_first_data_block);
 }
