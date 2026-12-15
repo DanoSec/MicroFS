@@ -251,3 +251,29 @@ void mostrar_bytemaps(const EXT_BYTE_MAPS *ext_bytemaps) {
 
   printf("\n");
 }
+
+void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos) {
+  for (int i = 0; i < MAX_FICHEROS; i++) {
+
+    // Si, si que hay un número de inodo instanciado
+    // Y no es el inodo número 2 correspondiente al directorio raíz:
+    if (directorio[i].dir_inodo != NULL_INODO && directorio[i].dir_inodo != 2) {
+      printf("%s\t", directorio[i].dir_nfich);
+      printf("tamaño: %u\t", inodos->blq_inodos[directorio[i].dir_inodo].size_fichero);
+      printf("inodo: %hu\t", directorio[i].dir_inodo);
+
+      // Imprimo los bloques de datos para ese inodo
+      printf("bloques: ");
+      for (int j = 0; j < MAX_IDENTIFICADORES_BLOQUE; j++) {
+        unsigned short int bloque = inodos->blq_inodos[directorio[i].dir_inodo].i_nbloque[j];
+
+        if (bloque != NULL_BLOQUE) {
+          printf("%hu ", bloque);
+        }
+      }
+
+      printf("\n");
+    }
+  }
+}
+
