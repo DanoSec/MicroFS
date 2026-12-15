@@ -14,7 +14,7 @@ void mostrar_bytemaps(const EXT_BYTE_MAPS *ext_bytemaps);
 void mostrar_superbloque(const EXT_SIMPLE_SUPERBLOCK *psup);
 void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
 int buscar_ficheros(const EXT_ENTRADA_DIR *directorio, const char *nombre);
-int renombrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombreantiguo, char *nombrenuevo);
+bool renombrar_fichero(EXT_ENTRADA_DIR *directorio, const char *nombreantiguo, const char *nombrenuevo);
 int mostrar_contenido_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *memdatos, char *nombre);
 
 int borrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
@@ -114,7 +114,9 @@ int main(void) {
         break;
 
       case RENAME:
-        // TODO: Pendiente de implementar
+        if (!renombrar_fichero(directorio, instruccion.argumento1, instruccion.argumento2)) {
+          fprintf(stderr, "Error al renombrar el fichero\n");
+        }
         break;
 
       case REMOVE:
@@ -290,4 +292,33 @@ int buscar_ficheros(const EXT_ENTRADA_DIR *directorio, const char *nombre) {
 
   // En caso de no existir el archivo:
   return -1;
+}
+
+bool renombrar_fichero(EXT_ENTRADA_DIR *directorio, const char *nombreantiguo, const char *nombrenuevo) {
+  // Compruebo que el fichero original existe
+  int indice_dir = buscar_ficheros(directorio, nombreantiguo);
+
+  // Si el fichero al cual se le quiere modificar el nombre
+  // no existe devolvemos falso
+  if (indice_dir == -1) return false;
+
+  // Compruebo que el nuevo nombre no corresponde con el nombre reservado '.' 
+  // (directorio actual que es la raíz en este caso)
+  if (strcmp(nombrenuevo, ".") == 0) return false;
+
+  // Compruebo que el nuevo nombre no está ocupado
+  // Esto es un requerimiento específico del profesor, si quisieramos tener un comportamiento
+  // parcido al comando mv de unix, si el nombre nuevo existiera el archivo se sobreescribiría
+
+  // Si existe también devuelvo false
+  if (buscar_ficheros(directorio, nombrenuevo) != -1) return false;
+
+  // Si lo anterior se ha cumplido/no ha dado fallo procedo a cambiar el nombre
+
+  // IMPORTANTE: Doy por hecho que el nombrenuevo tiene como máximo
+  // los caracteres permitidos
+  strcpy(directorio[indice_dir].dir_nfich, nombrenuevo);
+
+  // Si ha llegado hasta aquí es que el nombre se ha cambiado de manera satisfactoria
+  return true;
 }
