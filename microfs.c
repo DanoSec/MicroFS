@@ -10,7 +10,7 @@
 
 // Prototipos de funciones
 INSTRUCCION interpretar_comando(char *strcomando);
-void mostrar_bytemaps(EXT_BYTE_MAPS *ext_bytemaps);
+void mostrar_bytemaps(const EXT_BYTE_MAPS *ext_bytemaps);
 void mostrar_superbloque(const EXT_SIMPLE_SUPERBLOCK *psup);
 void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
 int buscar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombre);
@@ -229,4 +229,25 @@ void mostrar_superbloque(const EXT_SIMPLE_SUPERBLOCK *psup) {
   printf("Bloques particion = %u\n", psup->s_blocks_count);
   printf("Bloques libres = %u\n", psup->s_free_blocks_count);
   printf("Primer bloque de datos = %u\n", psup->s_first_data_block);
+}
+
+void mostrar_bytemaps(const EXT_BYTE_MAPS *ext_bytemaps) {
+  printf("Inodos: ");
+
+  for (int i = 0; i < MAX_INODOS; i++) {
+    printf("%d ", ext_bytemaps->bmap_inodos[i]);
+  }
+
+  // En el enunciado sale [0-25] pero no sería correcto ya que pide
+  // Los primeros 25 y empieza en 0 no en 1 por tanto poner [0-25]
+  // Sería mostrar los primeros 26
+  printf("\nBloques [0-24]: ");
+
+  // Harcodeo el 25 en el código ya que lo pide así expresamente
+  // el enunciado.
+  for (int i = 0; i < 25; i++) {
+    printf("%d ", ext_bytemaps->bmap_bloques[i]);
+  }
+
+  printf("\n");
 }
