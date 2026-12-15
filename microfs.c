@@ -15,14 +15,16 @@ void mostrar_superbloque(const EXT_SIMPLE_SUPERBLOCK *psup);
 void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
 int buscar_ficheros(const EXT_ENTRADA_DIR *directorio, const char *nombre);
 bool renombrar_fichero(EXT_ENTRADA_DIR *directorio, const char *nombreantiguo, const char *nombrenuevo);
-int mostrar_contenido_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *memdatos, char *nombre);
+
+bool mostrar_contenido_fichero(const EXT_ENTRADA_DIR *directorio, const EXT_BLQ_INODOS *inodos,
+                               const EXT_DATOS *memdatos, const char *nombre);
 
 int borrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
-    EXT_SIMPLE_SUPERBLOCK *ext_superblock, char *nombre,  FILE *fich);
+                   EXT_SIMPLE_SUPERBLOCK *ext_superblock, char *nombre,  FILE *fich);
 
 int copiar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
-    EXT_SIMPLE_SUPERBLOCK *ext_superblock, EXT_DATOS *memdatos, char *nombreorigen,
-    char *nombredestino,  FILE *fich);
+                   EXT_SIMPLE_SUPERBLOCK *ext_superblock, EXT_DATOS *memdatos, char *nombreorigen,
+                   char *nombredestino,  FILE *fich);
 
 void guardar_inodos_directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich);
 void guardar_superbloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
@@ -110,7 +112,9 @@ int main(void) {
         break;
 
       case IMPRIMIR:
-        // TODO: Pendiente de implementar
+        if (!mostrar_contenido_fichero(directorio, &ext_blq_inodos, memdatos, instruccion.argumento1)) {
+          fprintf(stderr, "Error al imprimir el contenido del fichero\n");
+        }
         break;
 
       case RENAME:
@@ -320,5 +324,61 @@ bool renombrar_fichero(EXT_ENTRADA_DIR *directorio, const char *nombreantiguo, c
   strcpy(directorio[indice_dir].dir_nfich, nombrenuevo);
 
   // Si ha llegado hasta aquí es que el nombre se ha cambiado de manera satisfactoria
+  return true;
+}
+
+bool mostrar_contenido_fichero(const EXT_ENTRADA_DIR *directorio, const EXT_BLQ_INODOS *inodos,
+                               const EXT_DATOS *memdatos, const char *nombre) {
+
+  // Busco si el fichero existe
+  int indice_dir = buscar_ficheros(directorio, nombre);
+
+  // Si al archivo no existe devuelvo false
+  if (indice_dir == -1) return false;
+
+  int num_inodo = directorio[indice_dir].dir_inodo;
+  unsigned int size_fichero = inodos->blq_inodos[num_inodo].size_fichero;
+  unsigned int bloques_completos = size_fichero / SIZE_BLOQUE;
+  unsigned int sobrante = size_fichero % SIZE_BLOQUE;
+
+  int bloques_concatenados = 0;
+
+  // Reservo memoria dinámica para almacenar el contenido del fichero
+  // y el carácter nulo de terminación.
+  char *contenido = (char *)malloc((size_fichero + 1) * sizeof(char));
+
+  if (contenido == NULL) {
+    fprintf(stderr, "Error reservando memoria dinámica para el contenido del fichero\n");
+    return false;
+  }
+
+  for (int i = 0; i < MAX_IDENTIFICADORES_BLOQUE; i++) {
+    if (inodos->blq_inodos[num_inodo].i_nbloque[i] != NULL_BLOQUE) {
+      // Si el bloque contiene información la copio al contenido
+      if (bloques_completos != 0) {
+        memcpy(contenido + (bloques_concatenados * SIZE_BLOQUE),
+               memdatos[inodos->blq_inodos[num_inodo].i_nbloque[i] - PRIM_BLOQUE_DATOS].dato, SIZE_BLOQUE);
+        bloques_completos--;
+      } else {
+        memcpy(contenido + (bloques_concatenados * SIZE_BLOQUE),
+               memdatos[inodos->blq_inodos[num_inodo].i_nbloque[i] - PRIM_BLOQUE_DATOS].dato, sobrante);
+      }
+
+      // Sumo uno porque ya he copiado un bloque para que el siguiente
+      // se copio después y no sobreescriba el bloque que se acaba de copiar
+      bloques_concatenados++;
+    }
+  }
+
+  // Pongo en el último byte después del contenido el caracter nulo
+  contenido[size_fichero] = '\0';
+
+  // Ahora que ya tengo todo el contenido concatenado en contenido lo imprimo por pantalla
+  printf("%s\n", contenido);
+
+  // Libero memoria
+  free(contenido);
+
+  // Si ha llegado hasta aquí es que ha salido todo bien
   return true;
 }
