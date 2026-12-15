@@ -10,8 +10,8 @@
 
 // Prototipos de funciones
 INSTRUCCION interpretar_comando(char *strcomando);
-void mostrar_bytemaps(EXT_BYTE_MAPS *ext_bytemaps);
-void mostrar_superbloque(EXT_SIMPLE_SUPERBLOCK *psup);
+void mostrar_bytemaps(const EXT_BYTE_MAPS *ext_bytemaps);
+void mostrar_superbloque(const EXT_SIMPLE_SUPERBLOCK *psup);
 void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
 int buscar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombre);
 int renombrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombreantiguo, char *nombrenuevo);
@@ -143,3 +143,137 @@ int main(void) {
 
   return estado;
 }
+
+INSTRUCCION interpretar_comando(char *strcomando) {
+  INSTRUCCION instruccion = {0};
+  const char *delimitadores = " \t\n\r";
+
+  // Hago uso de strtok para dividir la instrucción del usuario
+  // Uso varios delimitadores para que sea más robusto.
+  // El de salto de línea será necesario porque el fgets lo deja al leer una línea
+  char *orden = strtok(strcomando, delimitadores);
+
+  if (orden == NULL) {
+    return instruccion;
+  }
+
+  char *argumento1 = strtok(NULL, delimitadores);
+  char *argumento2 = strtok(NULL, delimitadores);
+  char *extra = strtok(NULL, delimitadores);
+
+  // Compruebo la orden para mapear el comando correspondiente
+  if (strcmp(orden, "info") == 0) instruccion.orden = INFO;
+  else if (strcmp(orden, "bytemaps") == 0) instruccion.orden = BYTEMAPS;
+  else if (strcmp(orden, "dir") == 0 || strcmp(orden, "ls") == 0) instruccion.orden = DIR;
+  else if (strcmp(orden, "rename") == 0 || strcmp(orden, "mv") == 0) instruccion.orden = RENAME;
+  else if (strcmp(orden, "imprimir") == 0 || strcmp(orden, "cat") == 0) instruccion.orden = IMPRIMIR;
+  else if (strcmp(orden, "remove") == 0 || strcmp(orden, "rm") == 0) instruccion.orden = REMOVE;
+  else if (strcmp(orden, "copy") == 0 || strcmp(orden, "cp") == 0) instruccion.orden = COPY;
+  else if (strcmp(orden, "salir") == 0 || strcmp(orden, "exit") == 0) instruccion.orden = SALIR;
+  else instruccion.orden = INVALIDO; // No sería necesario porque ya es inválido por defecto
+
+  // Me aseguro dependiendo del comando si tiene el número correcto de argumentos
+  switch (instruccion.orden) {
+    // Comandos sin argumentos
+    case INFO:
+    case BYTEMAPS:
+    case DIR:
+    case SALIR:
+      if (argumento1 != NULL) instruccion.orden = INVALIDO;
+      break;
+
+    // Comandos con un argumento
+    case IMPRIMIR:
+    case REMOVE:
+      if (argumento1 == NULL || argumento2 != NULL) instruccion.orden = INVALIDO;
+      break;
+
+    // Comandos con dos argumentos
+    case RENAME:
+    case COPY:
+      if (argumento1 == NULL || argumento2 == NULL || extra != NULL) instruccion.orden = INVALIDO;
+      break;
+    case INVALIDO:
+      break;
+  }
+
+  if (instruccion.orden != INVALIDO) {
+
+    // Si el nombre pasado como argumento supera en caracteres
+    // al tamaño permitido se tomará como inválido
+
+    if (argumento1 != NULL && strlen(argumento1) >= sizeof(instruccion.argumento1)) {
+      instruccion.orden = INVALIDO;
+      return instruccion;
+    }
+
+    if (argumento2 != NULL && strlen(argumento2) >= sizeof(instruccion.argumento2)) {
+      instruccion.orden = INVALIDO;
+      return instruccion;
+    }
+
+    // Copio los argumentos ahora que ya están validados
+    if (argumento1 != NULL) strcpy(instruccion.argumento1, argumento1);
+    if (argumento2 != NULL) strcpy(instruccion.argumento2, argumento2);
+
+  }
+
+  // Devuelvo la estructura
+  return instruccion;
+}
+
+void mostrar_superbloque(const EXT_SIMPLE_SUPERBLOCK *psup) {
+  printf("Bloque %u Bytes\n", psup->s_block_size);
+  printf("Inodos particion = %u\n", psup->s_inodes_count);
+  printf("Inodos libres = %u\n", psup->s_free_inodes_count);
+  printf("Bloques particion = %u\n", psup->s_blocks_count);
+  printf("Bloques libres = %u\n", psup->s_free_blocks_count);
+  printf("Primer bloque de datos = %u\n", psup->s_first_data_block);
+}
+
+void mostrar_bytemaps(const EXT_BYTE_MAPS *ext_bytemaps) {
+  printf("Inodos: ");
+
+  for (int i = 0; i < MAX_INODOS; i++) {
+    printf("%d ", ext_bytemaps->bmap_inodos[i]);
+  }
+
+  // En el enunciado sale [0-25] pero no sería correcto ya que pide
+  // Los primeros 25 y empieza en 0 no en 1 por tanto poner [0-25]
+  // Sería mostrar los primeros 26
+  printf("\nBloques [0-24]: ");
+
+  // Harcodeo el 25 en el código ya que lo pide así expresamente
+  // el enunciado.
+  for (int i = 0; i < 25; i++) {
+    printf("%d ", ext_bytemaps->bmap_bloques[i]);
+  }
+
+  printf("\n");
+}
+
+void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos) {
+  for (int i = 0; i < MAX_FICHEROS; i++) {
+
+    // Si, si que hay un número de inodo instanciado
+    // Y no es el inodo número 2 correspondiente al directorio raíz:
+    if (directorio[i].dir_inodo != NULL_INODO && directorio[i].dir_inodo != 2) {
+      printf("%s\t", directorio[i].dir_nfich);
+      printf("tamaño: %u\t", inodos->blq_inodos[directorio[i].dir_inodo].size_fichero);
+      printf("inodo: %hu\t", directorio[i].dir_inodo);
+
+      // Imprimo los bloques de datos para ese inodo
+      printf("bloques: ");
+      for (int j = 0; j < MAX_IDENTIFICADORES_BLOQUE; j++) {
+        unsigned short int bloque = inodos->blq_inodos[directorio[i].dir_inodo].i_nbloque[j];
+
+        if (bloque != NULL_BLOQUE) {
+          printf("%hu ", bloque);
+        }
+      }
+
+      printf("\n");
+    }
+  }
+}
+
