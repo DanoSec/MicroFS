@@ -13,7 +13,7 @@ INSTRUCCION interpretar_comando(char *strcomando);
 void mostrar_bytemaps(const EXT_BYTE_MAPS *ext_bytemaps);
 void mostrar_superbloque(const EXT_SIMPLE_SUPERBLOCK *psup);
 void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
-int buscar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombre);
+int buscar_ficheros(const EXT_ENTRADA_DIR *directorio, const char *nombre);
 int renombrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombreantiguo, char *nombrenuevo);
 int mostrar_contenido_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *memdatos, char *nombre);
 
@@ -277,3 +277,17 @@ void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos) {
   }
 }
 
+// Devuelve el índice de la entrada del directorio
+// correspondiente al fichero buscado, o -1 si no existe.
+int buscar_ficheros(const EXT_ENTRADA_DIR *directorio, const char *nombre) {
+  for (int i = 0; i < MAX_FICHEROS; i++) {
+    if (directorio[i].dir_inodo != NULL_INODO && directorio[i].dir_inodo != 2) {
+      if (strcmp(directorio[i].dir_nfich, nombre) == 0) {
+        return i;
+      }
+    }
+  }
+
+  // En caso de no existir el archivo:
+  return -1;
+}
