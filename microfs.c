@@ -13,16 +13,18 @@ INSTRUCCION interpretar_comando(char *strcomando);
 void mostrar_bytemaps(const EXT_BYTE_MAPS *ext_bytemaps);
 void mostrar_superbloque(const EXT_SIMPLE_SUPERBLOCK *psup);
 void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
-int buscar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombre);
-int renombrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombreantiguo, char *nombrenuevo);
-int mostrar_contenido_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *memdatos, char *nombre);
+int buscar_ficheros(const EXT_ENTRADA_DIR *directorio, const char *nombre);
+bool renombrar_fichero(EXT_ENTRADA_DIR *directorio, const char *nombreantiguo, const char *nombrenuevo);
 
-int borrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
-    EXT_SIMPLE_SUPERBLOCK *ext_superblock, char *nombre,  FILE *fich);
+bool mostrar_contenido_fichero(const EXT_ENTRADA_DIR *directorio, const EXT_BLQ_INODOS *inodos,
+                               const EXT_DATOS *memdatos, const char *nombre);
 
-int copiar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
-    EXT_SIMPLE_SUPERBLOCK *ext_superblock, EXT_DATOS *memdatos, char *nombreorigen,
-    char *nombredestino,  FILE *fich);
+bool borrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
+                    EXT_SIMPLE_SUPERBLOCK *ext_superblock, const char *nombre);
+
+bool copiar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
+                    EXT_SIMPLE_SUPERBLOCK *ext_superblock, EXT_DATOS *memdatos, 
+                    const char *nombreorigen, const char *nombredestino);
 
 void guardar_inodos_directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich);
 void guardar_superbloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
@@ -110,19 +112,27 @@ int main(void) {
         break;
 
       case IMPRIMIR:
-        // TODO: Pendiente de implementar
+        if (!mostrar_contenido_fichero(directorio, &ext_blq_inodos, memdatos, instruccion.argumento1)) {
+          fprintf(stderr, "Error al imprimir el contenido del fichero\n");
+        }
         break;
 
       case RENAME:
-        // TODO: Pendiente de implementar
+        if (!renombrar_fichero(directorio, instruccion.argumento1, instruccion.argumento2)) {
+          fprintf(stderr, "Error al renombrar el fichero\n");
+        }
         break;
 
       case REMOVE:
-        // TODO: Pendiente de implementar
+        if (!borrar_fichero(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, instruccion.argumento1)) {
+          fprintf(stderr, "Error al borrar el fichero\n");
+        }
         break;
 
       case COPY:
-        // TODO: Pendiente de implementar
+        if (!copiar_fichero(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, memdatos, instruccion.argumento1, instruccion.argumento2)) {
+          fprintf(stderr, "Error al copiar el fichero\n");
+        }
         break;
 
       case SALIR:
@@ -277,3 +287,267 @@ void listar_ficheros(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos) {
   }
 }
 
+// Devuelve el índice de la entrada del directorio
+// correspondiente al fichero buscado, o -1 si no existe.
+int buscar_ficheros(const EXT_ENTRADA_DIR *directorio, const char *nombre) {
+  for (int i = 0; i < MAX_FICHEROS; i++) {
+    if (directorio[i].dir_inodo != NULL_INODO && directorio[i].dir_inodo != 2) {
+      if (strcmp(directorio[i].dir_nfich, nombre) == 0) {
+        return i;
+      }
+    }
+  }
+
+  // En caso de no existir el archivo:
+  return -1;
+}
+
+bool renombrar_fichero(EXT_ENTRADA_DIR *directorio, const char *nombreantiguo, const char *nombrenuevo) {
+  // Compruebo que el fichero original existe
+  int indice_dir = buscar_ficheros(directorio, nombreantiguo);
+
+  // Si el fichero al cual se le quiere modificar el nombre
+  // no existe devolvemos falso
+  if (indice_dir == -1) return false;
+
+  // Compruebo que el nuevo nombre no corresponde con el nombre reservado '.' 
+  // (directorio actual que es la raíz en este caso)
+  if (strcmp(nombrenuevo, ".") == 0) return false;
+
+  // Compruebo que el nuevo nombre no está ocupado
+  // Esto es un requerimiento específico del profesor, si quisieramos tener un comportamiento
+  // parcido al comando mv de unix, si el nombre nuevo existiera el archivo se sobreescribiría
+
+  // Si existe también devuelvo false
+  if (buscar_ficheros(directorio, nombrenuevo) != -1) return false;
+
+  // Si lo anterior se ha cumplido/no ha dado fallo procedo a cambiar el nombre
+
+  // IMPORTANTE: Doy por hecho que el nombrenuevo tiene como máximo
+  // los caracteres permitidos
+  strcpy(directorio[indice_dir].dir_nfich, nombrenuevo);
+
+  // Si ha llegado hasta aquí es que el nombre se ha cambiado de manera satisfactoria
+  return true;
+}
+
+bool mostrar_contenido_fichero(const EXT_ENTRADA_DIR *directorio, const EXT_BLQ_INODOS *inodos,
+                               const EXT_DATOS *memdatos, const char *nombre) {
+
+  // Busco si el fichero existe
+  int indice_dir = buscar_ficheros(directorio, nombre);
+
+  // Si al archivo no existe devuelvo false
+  if (indice_dir == -1) return false;
+
+  int num_inodo = directorio[indice_dir].dir_inodo;
+  unsigned int size_fichero = inodos->blq_inodos[num_inodo].size_fichero;
+  unsigned int bloques_completos = size_fichero / SIZE_BLOQUE;
+  unsigned int sobrante = size_fichero % SIZE_BLOQUE;
+
+  int bloques_concatenados = 0;
+
+  // Reservo memoria dinámica para almacenar el contenido del fichero
+  // y el carácter nulo de terminación.
+  char *contenido = (char *)malloc((size_fichero + 1) * sizeof(char));
+
+  if (contenido == NULL) {
+    fprintf(stderr, "Error reservando memoria dinámica para el contenido del fichero\n");
+    return false;
+  }
+
+  for (int i = 0; i < MAX_IDENTIFICADORES_BLOQUE; i++) {
+    if (inodos->blq_inodos[num_inodo].i_nbloque[i] != NULL_BLOQUE) {
+      // Si el bloque contiene información la copio al contenido
+      if (bloques_completos != 0) {
+        memcpy(contenido + (bloques_concatenados * SIZE_BLOQUE),
+               memdatos[inodos->blq_inodos[num_inodo].i_nbloque[i] - PRIM_BLOQUE_DATOS].dato, SIZE_BLOQUE);
+        bloques_completos--;
+      } else {
+        memcpy(contenido + (bloques_concatenados * SIZE_BLOQUE),
+               memdatos[inodos->blq_inodos[num_inodo].i_nbloque[i] - PRIM_BLOQUE_DATOS].dato, sobrante);
+      }
+
+      // Sumo uno porque ya he copiado un bloque para que el siguiente
+      // se copio después y no sobreescriba el bloque que se acaba de copiar
+      bloques_concatenados++;
+    }
+  }
+
+  // Pongo en el último byte después del contenido el caracter nulo
+  contenido[size_fichero] = '\0';
+
+  // Ahora que ya tengo todo el contenido concatenado en contenido lo imprimo por pantalla
+  printf("%s\n", contenido);
+
+  // Libero memoria
+  free(contenido);
+
+  // Si ha llegado hasta aquí es que ha salido todo bien
+  return true;
+}
+
+bool borrar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps, 
+                    EXT_SIMPLE_SUPERBLOCK *ext_superblock, const char *nombre) {
+  // Compruebo que el fichero existe
+  int indice_dir = buscar_ficheros(directorio, nombre);
+
+  // Si el fichero no existe devuelvo false
+  if (indice_dir == -1) return false;
+
+  unsigned short int num_inodo = directorio[indice_dir].dir_inodo;
+
+  for (int i = 0; i < MAX_IDENTIFICADORES_BLOQUE; i++) {
+    unsigned short int num_bloque = inodos->blq_inodos[num_inodo].i_nbloque[i];
+
+    if (num_bloque != NULL_BLOQUE) {
+      // Marco el bloque como libre
+      ext_bytemaps->bmap_bloques[num_bloque] = 0;
+
+      // Incremento el contador de bloques libres
+      ext_superblock->s_free_blocks_count++;
+
+      // Elimino la referencia al bloque
+      inodos->blq_inodos[num_inodo].i_nbloque[i] = NULL_BLOQUE;
+    }
+  }
+
+  // Marco como libre su inodo
+  ext_bytemaps->bmap_inodos[num_inodo] = 0;
+
+  // Incremento el contador de inodos libres
+  ext_superblock->s_free_inodes_count++;
+
+  // Pongo el tamaño del fichero a 0 y vaciar el nombre
+  directorio[indice_dir].dir_nfich[0] = '\0';
+  inodos->blq_inodos[num_inodo].size_fichero = 0;
+
+  directorio[indice_dir].dir_inodo = NULL_INODO;
+
+  return true;
+}
+
+bool copiar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
+                    EXT_BYTE_MAPS *ext_bytemaps, EXT_SIMPLE_SUPERBLOCK *ext_superblock,
+                    EXT_DATOS *memdatos, const char *nombreorigen,
+                    const char *nombredestino) {
+
+  // Compruebo que el fichero de origen existe
+  int indice_dir = buscar_ficheros(directorio, nombreorigen);
+
+  // Si el fichero no existe devuelvo false
+  if (indice_dir == -1) return false;
+
+  // Compruebo que el nombre de destino no existe
+  // y no es el propio directorio raíz
+  if (buscar_ficheros(directorio, nombredestino) != -1) return false;
+  if (strcmp(nombredestino, ".") == 0) return false;
+
+  // Para poder copiar el fichero necesito una entrada libre en el directorio,
+  // un inodo libre y suficientes bloques de datos
+
+  int indice_libre = -1;
+  int inodo_libre = -1;
+  unsigned int bloques_necesarios = 0;
+
+  unsigned short int num_inodo_original = directorio[indice_dir].dir_inodo;
+  unsigned int tam_fichero_original = inodos->blq_inodos[num_inodo_original].size_fichero;
+
+  // Busco cuantos bloques de datos ocupa el fichero original
+  for (int i = 0; i < MAX_IDENTIFICADORES_BLOQUE; i++) {
+    if (inodos->blq_inodos[num_inodo_original].i_nbloque[i] != NULL_BLOQUE) {
+      bloques_necesarios++;
+    }
+  }
+
+  // Compruebo mediante el superbloque si tengo suficientes recursos libres
+  if (ext_superblock->s_free_inodes_count == 0) return false;
+  if (ext_superblock->s_free_blocks_count < bloques_necesarios) return false;
+
+  // Busco la primera entrada libre en el directorio
+  for (int i = 0; i < MAX_FICHEROS; i++) {
+    if (directorio[i].dir_inodo == NULL_INODO) {
+      indice_libre = i;
+      break;
+    }
+  }
+
+  // Si no hay ninguna entrada libre no puedo copiar el fichero
+  if (indice_libre == -1) return false;
+
+  // Busco el primer inodo libre
+  // Empiezo en el 3 porque los inodos 0, 1 y 2 están reservados
+  for (int i = 3; i < MAX_INODOS; i++) {
+    if (ext_bytemaps->bmap_inodos[i] == 0) {
+      inodo_libre = i;
+      break;
+    }
+  }
+
+  if (inodo_libre == -1) return false;
+
+  // Guardo los identificadores de los bloques libres que voy a necesitar
+  unsigned short int bloques_libres[MAX_IDENTIFICADORES_BLOQUE];
+  unsigned int bloques_encontrados = 0;
+
+  // Empiezo en el primer bloque de datos
+  for (int i = PRIM_BLOQUE_DATOS; i < MAX_BLOQUES_PARTICION && bloques_encontrados < bloques_necesarios; i++) {
+
+    if (ext_bytemaps->bmap_bloques[i] == 0) {
+      bloques_libres[bloques_encontrados] = i;
+      bloques_encontrados++;
+    }
+  }
+
+  // Ahora ya empiezo a copiar el fichero
+  // Pongo en el nuevo inodo el tamaño del fichero original
+  inodos->blq_inodos[inodo_libre].size_fichero = tam_fichero_original;
+
+  // Inicializo todos los identificadores de bloque del nuevo inodo
+  for (int i = 0; i < MAX_IDENTIFICADORES_BLOQUE; i++) {
+    inodos->blq_inodos[inodo_libre].i_nbloque[i] = NULL_BLOQUE;
+  }
+
+  unsigned int bloques_copiados = 0;
+
+  // Recorro los bloques del fichero original para copiar su contenido
+  for (int i = 0; i < MAX_IDENTIFICADORES_BLOQUE; i++) {
+
+    unsigned short int bloque_origen = inodos->blq_inodos[num_inodo_original].i_nbloque[i];
+
+    if (bloque_origen != NULL_BLOQUE) {
+
+      // Obtengo el siguiente bloque libre que había encontrado
+      unsigned short int bloque_destino = bloques_libres[bloques_copiados];
+
+      // Copio el contenido completo del bloque de origen al de destino
+      memcpy(memdatos[bloque_destino - PRIM_BLOQUE_DATOS].dato,
+             memdatos[bloque_origen - PRIM_BLOQUE_DATOS].dato,
+             SIZE_BLOQUE);
+
+      // Guardo el identificador del nuevo bloque en el inodo
+      inodos->blq_inodos[inodo_libre].i_nbloque[bloques_copiados] = bloque_destino;
+
+      // Marco el bloque como ocupado
+      ext_bytemaps->bmap_bloques[bloque_destino] = 1;
+
+      // Decremento el contador de bloques libres
+      ext_superblock->s_free_blocks_count--;
+
+      bloques_copiados++;
+    }
+  }
+
+  // Marco el nuevo inodo como ocupado
+  ext_bytemaps->bmap_inodos[inodo_libre] = 1;
+
+  // Decremento el contador de inodos libres
+  ext_superblock->s_free_inodes_count--;
+
+  // Creo la nueva entrada en el directorio
+  strcpy(directorio[indice_libre].dir_nfich, nombredestino);
+  directorio[indice_libre].dir_inodo = inodo_libre;
+
+  // Si ha llegado hasta aquí es que el fichero se ha copiado correctamente
+  return true;
+}
