@@ -26,10 +26,10 @@ bool copiar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYT
                     EXT_SIMPLE_SUPERBLOCK *ext_superblock, EXT_DATOS *memdatos, 
                     const char *nombreorigen, const char *nombredestino);
 
-void guardar_inodos_directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich);
-void guardar_superbloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
-void guardar_bytemaps(EXT_BYTE_MAPS *ext_bytemaps, FILE *fich);
-void guardar_datos(EXT_DATOS *memdatos, FILE *fich);
+bool guardar_superbloque(const EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
+bool guardar_bytemaps(const EXT_BYTE_MAPS *ext_bytemaps, FILE *fich);
+bool guardar_inodos_directorio(const EXT_ENTRADA_DIR *directorio, const EXT_BLQ_INODOS *inodos, FILE *fich);
+bool guardar_datos(const EXT_DATOS *memdatos, FILE *fich);
 
 int main(void) {
   const char *nombre_fichero = "microfs.bin"; // Nombre del fichero binario que vamos a interpretar
@@ -120,18 +120,37 @@ int main(void) {
       case RENAME:
         if (!renombrar_fichero(directorio, instruccion.argumento1, instruccion.argumento2)) {
           fprintf(stderr, "Error al renombrar el fichero\n");
+        } else if (!guardar_inodos_directorio(directorio, &ext_blq_inodos, file) || fflush(file) != 0) {
+          fprintf(stderr, "Error al guardar los cambios en la partición\n");
+          estado = EXIT_FAILURE;
+          continuar = false;
         }
         break;
 
       case REMOVE:
         if (!borrar_fichero(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, instruccion.argumento1)) {
           fprintf(stderr, "Error al borrar el fichero\n");
+        } else if (!guardar_inodos_directorio(directorio, &ext_blq_inodos, file) ||
+                   !guardar_superbloque(&ext_superblock, file) ||
+                   !guardar_bytemaps(&ext_bytemaps, file) || fflush(file) != 0) {
+
+          fprintf(stderr, "Error al guardar los cambios en la partición\n");
+          estado = EXIT_FAILURE;
+          continuar = false;
         }
         break;
 
       case COPY:
         if (!copiar_fichero(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, memdatos, instruccion.argumento1, instruccion.argumento2)) {
           fprintf(stderr, "Error al copiar el fichero\n");
+        } else if (!guardar_inodos_directorio(directorio, &ext_blq_inodos, file) ||
+                   !guardar_superbloque(&ext_superblock, file) ||
+                   !guardar_bytemaps(&ext_bytemaps, file) ||
+                   !guardar_datos(memdatos, file) || fflush(file) != 0) {
+
+          fprintf(stderr, "Error al guardar los cambios en la partición\n");
+          estado = EXIT_FAILURE;
+          continuar = false;
         }
         break;
 
@@ -549,5 +568,78 @@ bool copiar_fichero(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
   directorio[indice_libre].dir_inodo = inodo_libre;
 
   // Si ha llegado hasta aquí es que el fichero se ha copiado correctamente
+  return true;
+}
+
+bool guardar_superbloque(const EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich) {
+  // Compruebo que el puntero al archivo no sea nulo, en caso de serlo devuelvo false
+  if (fich == NULL) return false;
+
+  // Situo el cursor al principio del archivo (El primer bloque es el supeprbloque)
+  // En caso de ocurrir un error termino devolviendo false
+  if (fseek(fich, BLOQUE_SUPERBLOQUE * SIZE_BLOQUE, SEEK_SET) != 0) return false;
+
+  // Ahora escribo desde ahí el supeprbloque que tengo guardado en memoria
+  // En caso de dar error devuelvo false
+  if (fwrite(ext_superblock, sizeof(*ext_superblock), 1, fich) != 1) return false;
+
+  // Si ha llegado hasta aquí es que todo ha salido bien
+  return true;
+}
+
+bool guardar_bytemaps(const EXT_BYTE_MAPS *ext_bytemaps, FILE *fich) {
+  // Compruebo que el puntero al archivo no sea nulo, en caso de serlo devuelvo false
+  if (fich == NULL) return false;
+
+  // Situo el cursor al principio del segundo bloque (el de los bytemaps)
+  // En caso de ocurrir un error termino devolviendo false
+  if (fseek(fich, BLOQUE_BYTEMAPS * SIZE_BLOQUE, SEEK_SET) != 0) return false;
+
+  // Ahora escribo desde ahí los bytemaps que tengo guardados en memoria
+  // En caso de dar error devuelvo false
+  if (fwrite(ext_bytemaps, sizeof(*ext_bytemaps), 1, fich) != 1) return false;
+
+  // Si ha llegado hasta aquí es que todo ha salido bien
+  return true;
+}
+
+bool guardar_inodos_directorio(const EXT_ENTRADA_DIR *directorio, const EXT_BLQ_INODOS *inodos, FILE *fich) {
+  // Compruebo que el puntero al archivo no sea nulo, en caso de serlo devuelvo false
+  if (fich == NULL) return false;
+
+  // Situo el cursor al principio del tercer bloque (El de los inodos)
+  // En caso de ocurrir un error termino devolviendo false
+  if (fseek(fich, BLOQUE_INODOS * SIZE_BLOQUE, SEEK_SET) != 0) return false;
+
+  // Ahora escribo desde ahí los inodos que tengo guardados en memoria
+  // En caso de dar error devuelvo false
+  if (fwrite(inodos, sizeof(*inodos), 1, fich) != 1) return false;
+
+  // Una vez copiado el bloque para los inodos paso con el directorio
+  // Situo el cursor al prinicpio del cuarto bloque (El del directorio)
+  // Y lo mismo si da error termino con false
+  if (fseek(fich, BLOQUE_DIRECTORIO * SIZE_BLOQUE, SEEK_SET) != 0) return false;
+
+  // Escribo todas las entradas del directorio que tengo guardadas en memoria
+  // Si hay error termino con false
+  if (fwrite(directorio, sizeof(*directorio), MAX_FICHEROS, fich) != MAX_FICHEROS) return false;
+
+  // Si ha llegado hasta aquí es que todo ha salido bien
+  return true;
+}
+
+bool guardar_datos(const EXT_DATOS *memdatos, FILE *fich) {
+  // Compruebo que el puntero al archivo no sea nulo, en caso de serlo devuelvo false
+  if (fich == NULL) return false;
+
+  // Situo el cursor al principio del quinto bloque (El de los datos)
+  // En caso de ocurrir un error termino devolviendo false
+  if (fseek(fich, PRIM_BLOQUE_DATOS * SIZE_BLOQUE, SEEK_SET) != 0) return false;
+
+  // Ahora escribo desde ahí los bloque de datos que tengo guardados en memoria
+  // En caso de dar error devuelvo false
+  if (fwrite(memdatos, sizeof(*memdatos), MAX_BLOQUES_DATOS, fich) != MAX_BLOQUES_DATOS) return false;
+
+  // Si ha llegado hasta aquí es que todo ha salido bien
   return true;
 }
