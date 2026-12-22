@@ -34,6 +34,11 @@ bool guardar_datos(const EXT_DATOS *memdatos, FILE *fich);
 // Función que se encarga de mostrar el error correpondiente al tipo del enum
 void mostrar_error(RESULTADO resultado, const char *nombreorigen, const char *nombredestino);
 
+void limpiar_pantalla(void);   // Función que limpia la terminal/consola como el comando clear en linux
+                           // mediante secuencias de control ANSI construidas con caracteres ASCII
+
+void mostrar_bienvenida(void); // Función que imprimir un arte Ascii con el título
+
 int main(void) {
   const char *nombre_fichero = "microfs.bin"; // Nombre del fichero binario que vamos a interpretar
   char comando[LONGITUD_COMANDO];               // Instrucción completa introducida por el usuario
@@ -75,6 +80,10 @@ int main(void) {
   memcpy(&ext_blq_inodos, &datosfich[BLOQUE_INODOS], sizeof(ext_blq_inodos));
   memcpy(directorio, &datosfich[BLOQUE_DIRECTORIO], sizeof(directorio));
   memcpy(memdatos, &datosfich[PRIM_BLOQUE_DATOS], sizeof(memdatos));
+
+  // Limpio la consola y muestro el texto de bienvenida
+  limpiar_pantalla();
+  mostrar_bienvenida();
 
   // Buce de tratamiento de comandos
 
@@ -166,12 +175,16 @@ int main(void) {
         }
         break;
 
+      case CLEAR:
+        limpiar_pantalla();
+        break;
+
       case SALIR:
         continuar = false;
         break;
 
       case INVALIDO:
-        fprintf(stderr, "ERROR: Comando ilegal [bytemaps,copy,dir,info,imprimir,rename,remove,salir]\n");
+        fprintf(stderr, "ERROR: Comando ilegal [bytemaps,copy,dir,info,imprimir,rename,remove,salir,clear]\n");
         break;
     }
   }
@@ -211,6 +224,7 @@ INSTRUCCION interpretar_comando(char *strcomando) {
   else if (strcmp(orden, "remove") == 0 || strcmp(orden, "rm") == 0) instruccion.orden = REMOVE;
   else if (strcmp(orden, "copy") == 0 || strcmp(orden, "cp") == 0) instruccion.orden = COPY;
   else if (strcmp(orden, "salir") == 0 || strcmp(orden, "exit") == 0) instruccion.orden = SALIR;
+  else if (strcmp(orden, "limpiar") == 0 || strcmp(orden, "clear") == 0) instruccion.orden = CLEAR;
   else instruccion.orden = INVALIDO; // No sería necesario porque ya es inválido por defecto
 
   // Me aseguro dependiendo del comando si tiene el número correcto de argumentos
@@ -220,6 +234,7 @@ INSTRUCCION interpretar_comando(char *strcomando) {
     case BYTEMAPS:
     case DIR:
     case SALIR:
+    case CLEAR:
       if (argumento1 != NULL) instruccion.orden = INVALIDO;
       break;
 
@@ -688,4 +703,26 @@ void mostrar_error(RESULTADO resultado, const char *nombreorigen, const char *no
       fprintf(stderr, "ERROR: No hay entradas libres en el directorio\n");
       break;
   }
+}
+
+void limpiar_pantalla(void) {
+  // Limpio la pantalla mediante una secuencia de escape ANSI
+  printf("\033[2J");
+
+  // Sitúo el cursor en la esquina superior izquierda
+  printf("\033[H");
+
+  // Vacío el búfer de salida
+  fflush(stdout);
+}
+
+void mostrar_bienvenida(void) {
+  // Activo negrita y amarillo brillante para el logotipo
+  printf("\x1b[1;93m"
+         "  __  __ _                _____ ____  \n"
+         " |  \\/  (_) ___ _ __ ___ |  ___/ ___| \n"
+         " | |\\/| | |/ __| '__/ _ \\| |_  \\___ \\ \n"
+         " | |  | | | (__| | | (_) |  _|  ___) |\n"
+         " |_|  |_|_|\\___|_|  \\___/|_|   |____/ "
+         "\x1b[0m\n\n");
 }
