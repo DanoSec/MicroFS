@@ -13,6 +13,12 @@
 
 https://github.com/user-attachments/assets/49655ac1-f4c5-49c4-a61b-2dd42cfe666e
 
+<p align="center">
+  <a href="https://youtu.be/QxPxwUVvrlA">
+    Vídeo explicativo del proyecto
+  </a>
+</p>
+
 ## Descripción
 
 MicroFS es un simulador de un sistema de ficheros simplificado, desarrollado en **C** e inspirado en la arquitectura de los sistemas de ficheros EXT de Linux.
